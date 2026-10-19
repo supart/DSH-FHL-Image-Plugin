@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.2.3
+
+The browser half now actually loads. `0.2.2` declared `dsh.client` but exported
+the client bundle as `./ui`, so the DSH client loader refused the package and
+every tool row fell back to the generic card — which drew the result image
+through the workspace file-path resolver, where an attachment under
+`~/.dsh/attachments` cannot resolve, and showed "图片无法预览" instead of the
+picture. No change to the tool surface, the host half, or the stored
+credentials.
+
+### Fixed
+
+- **The client half is registered.** `@deepseek-ai/dsh-client-modules` resolves
+  a bundle's browser half from `exports["./client"]` and has no fallback
+  (`clientExportOf()`); a package that declares `dsh.client` without that key
+  makes the loader throw, so the half never mounts and `tool.call.toolview` is
+  never claimed. The manifest now exports `./client`, and the old `./ui`
+  spelling stays as an alias to the same bundle.
+- `tests/manifest.spec.ts` pins the key: `dsh.client.platform` must be `web`,
+  `exports["./client"]` must exist, and the file it names must be the built
+  `window.__ModuleLoader__.load(...)` factory. The `0.2.2` gap survived because
+  no test ever read the export key — the UI bundle test loaded `lib/ui.js` by
+  filesystem path, which bypasses the `exports` map entirely.
+
+### Changed
+
+- `tests/manifest.spec.ts` targets DSH `0.2.1-rc.2`, the desktop line that
+  exposed this, instead of `0.2.0-rc.2`. The declared peer and engine ranges are
+  unchanged and cover both.
+
+### Notes
+
+- The client half loads only at startup, so **a full quit and reopen is
+  required** before the row renders. Until then the generic card still shows.
+
 ## 0.2.2
 
 Generated and edited images render in the conversation, `fhl_image_configure` has

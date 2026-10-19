@@ -30,8 +30,9 @@ const CLIENT_ID = '@fhl-plugins/dsh-fhl-image'
  * exports Cordis reads `apply` and `inject` from.
  *
  * Both passes pin their emitted name: the browser pass is served under the
- * `./ui` export the manifest declares, and `fixedExtension: false` alone would
- * spell a CJS chunk `ui.cjs`.
+ * `./client` export the manifest declares (DSH's `clientExportOf` reads exactly
+ * that key, so any other spelling leaves the client half unloaded), and
+ * `fixedExtension: false` alone would spell a CJS chunk `ui.cjs`.
  */
 function clientModuleWrapper(id: string) {
   return {
@@ -64,7 +65,7 @@ export default defineConfig([
   },
   {
     // Browser half: `lib/types/ui.js` is the staged tsc output for src/ui.ts,
-    // and the published `./ui` export points at the factory this entry
+    // and the published `./client` export points at the factory this entry
     // produces.
     entry: ['lib/types/ui.js'],
     outDir: 'lib',

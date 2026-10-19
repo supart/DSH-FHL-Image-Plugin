@@ -10,11 +10,12 @@ import { describe, expect, it } from 'vitest'
  * against this value with `includePrerelease: true` and refuses installation and
  * startup on a mismatch, so the ranges are part of the install contract.
  */
-const DSH_RUNTIME_VERSION = '0.2.0-rc.2'
+const DSH_RUNTIME_VERSION = '0.2.1-rc.2'
 
 interface Manifest {
   version?: string
-  dsh?: { bundle?: { patch?: string } }
+  dsh?: { bundle?: { patch?: string }; client?: { platform?: string } }
+  exports?: Record<string, unknown>
   engines?: Record<string, string>
   peerDependencies?: Record<string, string>
 }
@@ -54,5 +55,22 @@ describe('standalone DSH bundle manifest', () => {
   it('does not depend on a shell environment for its bundle config', () => {
     const { root } = manifest()
     expect(readFileSync(resolve(root, 'cordis.patch.yml'), 'utf8')).not.toContain('process.env')
+  })
+
+  it('exports the client half under the one key the DSH loader reads', () => {
+    const { root, packageJson } = manifest()
+    // `clientExportOf()` in `@deepseek-ai/dsh-client-modules` reads exactly
+    // `exports["./client"]` and has no fallback: a package that declares
+    // `dsh.client` without that key makes the loader throw, so the browser half
+    // never mounts and the tool rows fall back to the generic card. That is
+    // precisely how 0.2.2 shipped - the export was `./ui` - so this assertion
+    // pins the key rather than the file it points at.
+    expect(packageJson.dsh?.client?.platform).toBe('web')
+    const client = packageJson.exports?.['./client']
+    expect(client).toBeTruthy()
+    const target = typeof client === 'string' ? client : (client as { default?: unknown }).default
+    expect(typeof target).toBe('string')
+    // The export must name a file that actually ships, or the loader fetches nothing.
+    expect(readFileSync(resolve(root, target as string), 'utf8')).toContain('window.__ModuleLoader__.load(')
   })
 })
