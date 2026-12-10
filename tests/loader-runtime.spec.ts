@@ -78,7 +78,7 @@ afterEach(async () => {
 })
 
 describe('FHL image DSH Loader runtime', () => {
-  it('loads the bundle through the official Loader and registers all three tools', async () => {
+  it('loads the bundle through the official Loader and registers all four tools', async () => {
     root = await mkdtemp(join(tmpdir(), 'fhl-image-loader-runtime-'))
     const configPath = join(root, 'cordis.yml')
     await writeFile(configPath, [
@@ -122,6 +122,7 @@ describe('FHL image DSH Loader runtime', () => {
 
     expect(context.tools.schemas().map(schema => schema.name)).toEqual([
       'fhl_image_configure',
+      'fhl_image_model',
       'fhl_image_generate',
       'fhl_image_edit',
     ])

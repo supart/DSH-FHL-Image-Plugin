@@ -114,13 +114,18 @@ const WORKER_KEY = 'test-worker-key-not-a-real-credential'
 /** Any non-empty base64 payload is enough: the fixture store does not decode. */
 const PNG_BASE64 = Buffer.from('stand-in-png-bytes').toString('base64')
 
-async function mount(options: { attachments?: boolean } = {}): Promise<Context> {
+async function mount(options: { attachments?: boolean; imageModel?: string } = {}): Promise<Context> {
   const mounted = new Context()
   await mounted.plugin(SystemPrompt)
   await mounted.plugin(ToolRuntime, { mode: 'native' })
   await mounted.plugin(MemoryCredentials)
   if (options.attachments !== false) await mounted.plugin(MemoryAttachments)
-  await mounted.plugin(FhlImage, { baseURL: 'http://127.0.0.1:1' })
+  // Existing behavioural cases exercise the generate/edit bodies, so they run
+  // with a fixed model; the selection gate has its own case below.
+  await mounted.plugin(FhlImage, {
+    baseURL: 'http://127.0.0.1:1',
+    ...options.imageModel === undefined ? { imageModel: 'gpt-image-2' } : { imageModel: options.imageModel },
+  })
   context = mounted
   return mounted
 }
@@ -168,10 +173,11 @@ async function mountWithApi(status: number, body: unknown): Promise<ReturnType<t
 }
 
 describe('FHL image plugin registration', () => {
-  it('registers configuration, generation and edit tools only with attachments', async () => {
+  it('registers configuration, model, generation and edit tools only with attachments', async () => {
     const mounted = await mount()
     expect(mounted.tools.schemas().map(schema => schema.name)).toEqual([
       'fhl_image_configure',
+      'fhl_image_model',
       'fhl_image_generate',
       'fhl_image_edit',
     ])
@@ -180,6 +186,72 @@ describe('FHL image plugin registration', () => {
   it('registers nothing when no attachment store is mounted', async () => {
     const mounted = await mount({ attachments: false })
     expect(mounted.tools.schemas().map(schema => schema.name)).toEqual([])
+  })
+})
+
+describe('fixed model selection', () => {
+  it('refuses to generate until the profile fixes a model', async () => {
+    const fetchSpy = stubJson(200, { data: [{ b64_json: PNG_BASE64 }] })
+    await mount({ imageModel: '' })
+    await configureWorker()
+
+    await expect(callTool('fhl_image_generate', { prompt: 'a cat', size: '1024x1024' }))
+      .rejects.toThrow('尚未固定图像模型')
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it('reports the fixed model through fhl_image_model action=get', async () => {
+    await mount({ imageModel: 'gpt-image-2.5-sunburst' })
+    const result = await callTool('fhl_image_model', { action: 'get' }) as { currentModel?: string; selectionRequired: boolean }
+    expect(result.currentModel).toBe('gpt-image-2.5-sunburst')
+    expect(result.selectionRequired).toBe(false)
+  })
+
+  it('treats an empty imageModel as selection required', async () => {
+    await mount({ imageModel: '' })
+    const result = await callTool('fhl_image_model', { action: 'get' }) as { selectionRequired: boolean }
+    expect(result.selectionRequired).toBe(true)
+  })
+
+  it('refuses a model the provider catalog does not list', async () => {
+    stubJson(200, { data: [{ id: 'gpt-image-2' }, { id: 'gpt-image-2.5-flare' }, { id: 'gpt-4o' }] })
+    await mount({ imageModel: 'gpt-image-2' })
+    await configureWorker()
+
+    await expect(callTool('fhl_image_model', { action: 'set', model: 'not-a-model' }))
+      .rejects.toThrow('不在当前目录中')
+  })
+
+  it('refuses to persist a model without a config editor', async () => {
+    stubJson(200, { data: [{ id: 'gpt-image-2.5-flare' }] })
+    await mount({ imageModel: 'gpt-image-2' })
+    await configureWorker()
+
+    await expect(callTool('fhl_image_model', { action: 'set', model: 'gpt-image-2.5-flare' }))
+      .rejects.toThrow('不支持写入插件配置')
+  })
+})
+
+describe('fhl_image_model listing', () => {
+  it('reads /v1/models and keeps only image models', async () => {
+    const fetchSpy = stubJson(200, { data: [{ id: 'gpt-image-2' }, { id: 'gpt-image-2.5-flare' }, { id: 'gpt-4o' }, { id: 'dall-e-3' }] })
+    await mount({ imageModel: 'gpt-image-2' })
+    await configureWorker()
+
+    const result = await callTool('fhl_image_model', { action: 'list' }) as { imageModels: string[]; selectionRequired: boolean }
+
+    expect(String(fetchSpy.mock.calls[0]?.[0])).toContain('/v1/models')
+    expect(result.imageModels).toEqual(['dall-e-3', 'gpt-image-2', 'gpt-image-2.5-flare'])
+    expect(result.selectionRequired).toBe(false)
+  })
+
+  it('fails loudly when every worker fails the catalog request', async () => {
+    stubJson(403, { error: { message: 'forbidden' } })
+    await mount({ imageModel: 'gpt-image-2' })
+    await configureWorker()
+
+    await expect(callTool('fhl_image_model', { action: 'list' }))
+      .rejects.toThrow('无法从')
   })
 })
 

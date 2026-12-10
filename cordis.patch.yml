@@ -13,7 +13,7 @@
     - id: fhl-image
       name: '@fhl-plugins/dsh-fhl-image'
       config:
-        baseURL: 'https://www.fhl.mom'
+        baseURL: 'https://www.007.team'
         apiKeyEnv: FHL_IMAGE_API_KEY
         timeoutMs: 180000
         workerCooldownMs: 60000

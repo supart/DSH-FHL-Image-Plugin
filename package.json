@@ -1,6 +1,6 @@
 {
   "name": "@fhl-plugins/dsh-fhl-image",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "description": "Independent DeepSeek Harness bundle for FHL Images generation, editing, worker pools, and chat-configured credentials.",
   "type": "module",
   "license": "MIT",
@@ -47,6 +47,7 @@
   },
   "files": [
     "lib",
+    "assets",
     "cordis.patch.yml",
     "docs/INSTALL.zh-CN.md",
     "docs/CONFIGURATION.zh-CN.md",

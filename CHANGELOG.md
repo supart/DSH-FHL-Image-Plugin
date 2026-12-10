@@ -1,39 +1,63 @@
 # Changelog
 
-## 0.2.3
+## 0.3.0
 
-The browser half now actually loads. `0.2.2` declared `dsh.client` but exported
-the client bundle as `./ui`, so the DSH client loader refused the package and
-every tool row fell back to the generic card — which drew the result image
-through the workspace file-path resolver, where an attachment under
-`~/.dsh/attachments` cannot resolve, and showed "图片无法预览" instead of the
-picture. No change to the tool surface, the host half, or the stored
-credentials.
+Brings the Codex plugin's 0.3.2 behaviour to the DSH tools: the upstream root
+moves to `https://www.007.team`, one fixed image model is discovered from
+`/v1/models` and stored in the profile, and transparent requests are routed by
+model with a real alpha check. The unpublished 0.2.3 client-export fix ships in
+this release too. Tools are still Images API only; there is no Responses or
+alternate-provider path.
+
+### Added
+
+- **`fhl_image_model`** — lists the provider catalog (`GET /v1/models`, names
+  matching `image`/`dall`/`imagen`), reports the fixed model, and sets it. The
+  choice is written through the config editor into the profile's
+  `cordis.patch.yml`, so a plugin upgrade cannot overwrite it.
+- **Model-aware transparency** on `fhl_image_generate` and `fhl_image_edit`
+  (`transparent: true`). Verified models (`gpt-image-2.5-flare`,
+  `gpt-image-2.5-sunburst`, `gpt-image-2.6-sunburst`) request native alpha and
+  the plugin decodes the PNG to require a real alpha channel with both
+  transparent and visible pixels; `gpt-image-2` runs the bundled green-screen
+  processor; anything else is refused as unverified.
+- Curated Chinese positioning per model, carried over from the Codex plugin, and
+  the same "a catalog entry is not a capability claim" warning for unknown ids.
+- `src/codex/` ports the upstream model table, catalog filter, prompt suffixes
+  and PNG alpha reader; `vendor/codex/` keeps the upstream sources for the next
+  sync (not published); `assets/green_screen_processor.py` ships for the legacy
+  path.
 
 ### Fixed
 
-- **The client half is registered.** `@deepseek-ai/dsh-client-modules` resolves
-  a bundle's browser half from `exports["./client"]` and has no fallback
-  (`clientExportOf()`); a package that declares `dsh.client` without that key
-  makes the loader throw, so the half never mounts and `tool.call.toolview` is
-  never claimed. The manifest now exports `./client`, and the old `./ui`
-  spelling stays as an alias to the same bundle.
-- `tests/manifest.spec.ts` pins the key: `dsh.client.platform` must be `web`,
-  `exports["./client"]` must exist, and the file it names must be the built
-  `window.__ModuleLoader__.load(...)` factory. The `0.2.2` gap survived because
-  no test ever read the export key — the UI bundle test loaded `lib/ui.js` by
-  filesystem path, which bypasses the `exports` map entirely.
+- **The client half is registered.** `@deepseek-ai/dsh-client-modules` resolves a
+  bundle's browser half from `exports["./client"]` and has no fallback
+  (`clientExportOf()`); a package declaring `dsh.client` without that key makes
+  the loader throw, so the half never mounted and `tool.call.toolview` was never
+  claimed. The row fell back to the generic card, which drew the image through
+  the workspace path resolver and showed "图片无法预览". The manifest now exports
+  `./client`, with `./ui` kept as an alias.
+- `tests/manifest.spec.ts` pins that key, the `007.team` default, and the absence
+  of `fhl.mom`.
 
 ### Changed
 
-- `tests/manifest.spec.ts` targets DSH `0.2.1-rc.2`, the desktop line that
-  exposed this, instead of `0.2.0-rc.2`. The declared peer and engine ranges are
-  unchanged and cover both.
+- Default `baseURL` is `https://www.007.team`; the three endpoint paths are
+  unchanged. A key that returns `403` on the new domain usually means the
+  provider has not migrated it to the new group — the plugin keeps the last
+  catalog and the fixed model rather than clearing configuration.
+- A profile with no fixed model now refuses generation and edit until one is
+  chosen. `gpt-image-2` remains the compatibility model, not a silent default.
+- `tests/manifest.spec.ts` targets DSH `0.2.2-rc.5`.
 
 ### Notes
 
+- The green-screen path needs local Python with Pillow and NumPy; without it,
+  `gpt-image-2` transparency fails with an actionable message and the native
+  models remain available.
 - The client half loads only at startup, so **a full quit and reopen is
-  required** before the row renders. Until then the generic card still shows.
+  required** before the image row renders.
+- `0.2.3` was never published on its own; its fix is included here.
 
 ## 0.2.2
 

@@ -175,6 +175,22 @@ export class FhlImageWorkerPool {
     this.wake()
   }
 
+  /**
+   * Run one diagnostic probe on every configured worker.
+   *
+   * Cooldown and busy state are deliberately ignored: a catalog fetch is a
+   * read-only question about the account, and a worker that is cooling down
+   * after an image failure can still answer it. The operation must absorb its
+   * own failures — this returns one result per worker and never short-circuits.
+   */
+  async probeEach<T>(signal: AbortSignal, operation: (worker: FhlImageWorker, index: number) => Promise<T>): Promise<readonly T[]> {
+    const workers = await this.resolveWorkers()
+    return Promise.all(workers.map(async (worker, index) => {
+      if (signal.aborted) throw abortError()
+      return await operation(worker, index)
+    }))
+  }
+
   async runMany<T>(count: number, signal: AbortSignal, operation: (worker: FhlImageWorker, index: number) => Promise<T>): Promise<FhlImageBatchResult<Awaited<T>>> {
     if (!Number.isInteger(count) || count < 1) throw new FhlImageWorkersError('Image task count must be a positive integer')
     const tasks = Array.from({ length: count }, (_, index) => this.runOne(signal, index, operation))

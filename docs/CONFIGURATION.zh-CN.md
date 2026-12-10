@@ -95,7 +95,7 @@ FHL_IMAGE_API_KEY_10   第 10 个 Worker
 凭据服务，而不是走聊天配置；命令行版与桌面版都适用。上文示例只说明引用名，
 不要把真实值提交到 Git 或写入文档。
 
-## 覆盖插件配置（baseURL、超时、Worker 冷却）
+## 覆盖插件配置（baseURL、超时、Worker 冷却、固定模型）
 
 插件的 bundle 层自带一组确定性默认值（不读取环境变量）。需要改动时，在
 **profile 补丁层**覆盖即可，桌面版与命令行版通用：
@@ -105,11 +105,31 @@ FHL_IMAGE_API_KEY_10   第 10 个 Worker
 - id: fhl-image
   name: '@fhl-plugins/dsh-fhl-image'
   config:
-    baseURL: https://www.fhl.mom
+    baseURL: https://www.007.team
     apiKeyEnv: FHL_IMAGE_API_KEY
     timeoutMs: 180000
     workerCooldownMs: 60000
+    imageModel: gpt-image-2.5-flare
 ```
+
+`imageModel` 是**全局固定图像模型**：插件只用一个模型，不会在生成时静默切换。
+正常情况下不需要手写——让 Agent 调 `fhl_image_model`（`action=list` 看目录、
+`action=set` 固定模型）即可，它写的就是这一段。`imageModel` 为空（或整段缺失）时，
+生图与编辑会被拒绝，直到选定一个模型。
+
+模型必须出现在 `/v1/models` 返回的图像模型目录里。目录中列出的模型只代表服务商
+提供了它，**不代表**已通过本站的生成、编辑、透明或尺寸验证。
 
 改完后完全退出并重新打开 App（或重启对应 profile）生效。需要机器级覆盖时，
 DSH 还支持 `~/.dsh/cordis.patch.yml`，它的优先级高于单个 profile 的补丁层。
+
+## 透明 PNG 的依赖
+
+`transparent: true` 按模型分流：
+
+- `gpt-image-2.5-flare`、`gpt-image-2.5-sunburst`、`gpt-image-2.6-sunburst`：
+  原生透明，纯 Node 校验 Alpha，无额外依赖。
+- `gpt-image-2`：生成绿幕源图后调用随包发布的
+  `assets/green_screen_processor.py` 本地抠绿，需要本机 Python + Pillow + NumPy。
+  缺依赖时会明确报错，插件不会自动安装依赖。
+- 其他目录模型：未验证，拒绝透明请求。

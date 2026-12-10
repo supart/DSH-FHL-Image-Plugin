@@ -227,4 +227,73 @@ describe('FHL Images client', () => {
     await expect(client.generate({ apiKey: 'secret-key-value', prompt: 'a cat', size: '1024x1024' }))
       .rejects.toMatchObject({ name: 'FhlImagesError', code: 'http', status: 401 } satisfies Partial<FhlImagesError>)
   })
+
+  it('sends the fixed model and asks for a transparent background', async () => {
+    let request: Request | undefined
+    const client = clientReturning(async (input, init) => {
+      request = new Request(input, init)
+      return okResponse({ data: [{ b64_json: PNG_BASE64 }] })
+    })
+
+    await client.generate({
+      apiKey: 'secret-key-value',
+      prompt: 'an isolated apple',
+      size: '1024x1024',
+      model: 'gpt-image-2.5-sunburst',
+      transparent: true,
+    })
+
+    expect(await request?.json()).toMatchObject({
+      model: 'gpt-image-2.5-sunburst',
+      background: 'transparent',
+    })
+  })
+
+  it('omits the transparent background for an ordinary generation', async () => {
+    let request: Request | undefined
+    const client = clientReturning(async (input, init) => {
+      request = new Request(input, init)
+      return okResponse({ data: [{ b64_json: PNG_BASE64 }] })
+    })
+
+    await client.generate({ apiKey: 'secret-key-value', prompt: 'a cat', size: '1024x1024', model: 'gpt-image-2' })
+
+    const body = await request?.json() as Record<string, unknown>
+    expect(body.background).toBeUndefined()
+  })
+
+  it('sends the fixed model and the transparent field on a multipart edit', async () => {
+    let request: Request | undefined
+    const client = clientReturning(async (input, init) => {
+      request = new Request(input, init)
+      return okResponse({ data: [{ b64_json: PNG_BASE64 }] })
+    })
+
+    await client.edit({
+      apiKey: 'secret-key-value',
+      prompt: 'keep the shape',
+      size: '1024x1024',
+      sources: [{ data: new Uint8Array([1, 2, 3]), mediaType: 'image/png', name: 'a.png' }],
+      model: 'gpt-image-2.5-flare',
+      transparent: true,
+    })
+
+    const form = await request?.formData()
+    expect(form?.get('model')).toBe('gpt-image-2.5-flare')
+    expect(form?.get('background')).toBe('transparent')
+  })
+
+  it('fetches the model catalog from /v1/models with the worker key', async () => {
+    let request: Request | undefined
+    const client = clientReturning(async (input, init) => {
+      request = new Request(input, init)
+      return okResponse({ data: [{ id: 'gpt-image-2' }, { id: 'gpt-image-2.5-flare' }] })
+    })
+
+    const payload = await client.listModels('secret-key-value')
+
+    expect(request?.url).toBe('https://example.test/v1/models')
+    expect(request?.headers.get('authorization')).toBe('Bearer secret-key-value')
+    expect(payload).toEqual({ data: [{ id: 'gpt-image-2' }, { id: 'gpt-image-2.5-flare' }] })
+  })
 })

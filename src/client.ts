@@ -6,10 +6,11 @@ import type {
   GenerateImageRequest,
   FhlImageSource,
 } from './types.js'
-import { MAX_EDIT_SOURCES, MAX_GENERATE_VARIATIONS } from './types.js'
+import { DEFAULT_IMAGE_MODEL, MAX_EDIT_SOURCES, MAX_GENERATE_VARIATIONS } from './types.js'
 
-export const DEFAULT_FHL_IMAGES_BASE_URL = 'https://www.fhl.mom'
-export const DEFAULT_FHL_IMAGE_MODEL = 'gpt-image-2'
+export const DEFAULT_FHL_IMAGES_BASE_URL = 'https://www.007.team'
+/** Backwards-compatible alias; the model now comes from the profile's fixed choice. */
+export const DEFAULT_FHL_IMAGE_MODEL = DEFAULT_IMAGE_MODEL
 export const DEFAULT_FHL_IMAGE_TIMEOUT_MS = 180_000
 export const DEFAULT_FHL_IMAGE_MAX_RESPONSE_BYTES = 64 * 1024 * 1024
 
@@ -232,6 +233,30 @@ export class FhlImagesClient {
     if (!Number.isInteger(this.maxResponseBytes) || this.maxResponseBytes < 1) throw new TypeError('maxResponseBytes must be a positive integer')
   }
 
+  /**
+   * `GET /v1/models`. The same auth, timeout, redaction and response ceiling as
+   * the image calls apply, because the catalog fetch carries a worker key too.
+   */
+  async listModels(apiKey: string, signal?: AbortSignal): Promise<unknown> {
+    assertApiKey(apiKey)
+    const deadline = withTimeout(signal, this.timeoutMs)
+    try {
+      return await requestJson(this.fetchImpl, endpoint(this.baseURL, 'models'), {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        signal: deadline.signal,
+      }, apiKey, this.maxResponseBytes)
+    } catch (error: unknown) {
+      if ((error as { name?: string }).name === 'AbortError') throw new FhlImagesError('FHL Images API request was cancelled or timed out', 'aborted')
+      throw error
+    } finally {
+      deadline.dispose()
+    }
+  }
+
   async generate(request: GenerateImageRequest): Promise<readonly FhlImageResult[]> {
     assertApiKey(request.apiKey)
     assertPrompt(request.prompt)
@@ -247,13 +272,14 @@ export class FhlImagesClient {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          model: DEFAULT_FHL_IMAGE_MODEL,
+          model: request.model ?? DEFAULT_IMAGE_MODEL,
           prompt: request.prompt,
           n: count,
           size: request.size,
           quality: 'auto',
           output_format: 'png',
           response_format: 'b64_json',
+          ...request.transparent === true ? { background: 'transparent' } : {},
         }),
         signal: deadline.signal,
       }, request.apiKey, this.maxResponseBytes)
@@ -276,12 +302,13 @@ export class FhlImagesClient {
       form.append(EDIT_SOURCE_FIELD, new Blob([bytes], { type: source.mediaType }), source.name ?? `reference-${index + 1}`)
     })
     form.append('prompt', request.prompt)
-    form.append('model', DEFAULT_FHL_IMAGE_MODEL)
+    form.append('model', request.model ?? DEFAULT_IMAGE_MODEL)
     form.append('n', '1')
     form.append('size', request.size)
     form.append('quality', 'auto')
     form.append('output_format', 'png')
     form.append('response_format', 'b64_json')
+    if (request.transparent === true) form.append('background', 'transparent')
     const deadline = withTimeout(request.signal, this.timeoutMs)
     try {
       const payload = await requestJson(this.fetchImpl, endpoint(this.baseURL, 'images/edits'), {

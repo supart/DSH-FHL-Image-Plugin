@@ -20,6 +20,13 @@ export const MAX_EDIT_VARIATIONS = 4
 /** The most reference images one `fhl_image_edit` call may accept. */
 export const MAX_EDIT_SOURCES = 10
 
+/**
+ * The model a profile generates with when it has not chosen one. 0.3.0 keeps it
+ * as the fallback for the `gpt-image-2` compatibility path; a profile selects a
+ * model through `fhl_image_model` and stores it in its own configuration.
+ */
+export const DEFAULT_IMAGE_MODEL = 'gpt-image-2'
+
 export interface FhlImageSource {
   readonly data: Uint8Array
   readonly mediaType: Extract<ImageMediaType, 'image/png' | 'image/jpeg' | 'image/webp'>
@@ -38,6 +45,10 @@ export interface GenerateImageRequest {
   readonly size: FhlImageSize
   readonly count?: number
   readonly signal?: AbortSignal
+  /** The fixed model. Omit only for a direct client call; the tools always pass it. */
+  readonly model?: string
+  /** Ask the provider for a real alpha channel. */
+  readonly transparent?: boolean
 }
 
 export interface EditImageRequest {
@@ -46,6 +57,8 @@ export interface EditImageRequest {
   readonly size: FhlImageSize
   readonly sources: readonly FhlImageSource[]
   readonly signal?: AbortSignal
+  readonly model?: string
+  readonly transparent?: boolean
 }
 
 export interface FhlImagesClientOptions {
@@ -71,4 +84,8 @@ export interface FhlImageToolOutput {
   readonly requested: number
   readonly failed: number
   readonly images: readonly FhlImageToolRef[]
+  /** The fixed model the request actually used. */
+  readonly model: string
+  /** Whether this call asked for and received a real alpha channel. */
+  readonly transparent: boolean
 }

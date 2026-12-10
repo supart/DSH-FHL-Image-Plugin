@@ -1,4 +1,4 @@
-# DSH FHL Image 0.2.2
+# DSH FHL Image 0.3.0
 
 [中文](#fhl-zh) · [English](#fhl-en)
 
@@ -18,17 +18,18 @@
 
 | 插件版本 | 目标 DSH | 状态 |
 | --- | --- | --- |
-| `0.2.2` | 官方桌面版 `0.2.0-rc.2` 包线 | 当前版本 |
+| `0.3.0` | 官方桌面版 `0.2.x` 包线 | 当前版本 |
+| `0.2.2` | 官方桌面版 `0.2.0-rc.2` 包线 | 旧版本 |
 | `0.2.1` | 官方桌面版 `0.2.0-rc.2` 包线 | 旧版本 |
 | `0.1.0` | 旧 `0.1.1-rc.1` 包线 | 已不再支持 |
 
-安装包：`fhl-plugins-dsh-fhl-image-0.2.2.tgz`（Release 附件，或本地
+安装包：`fhl-plugins-dsh-fhl-image-0.3.0.tgz`（Release 附件，或本地
 `pnpm build && pnpm pack` 生成）。`.tgz` 是插件包，**不能双击运行**。
 
 下载直链：
 
 ```text
-https://github.com/supart/DSH-FHL-Image-Plugin/releases/download/v0.2.2/fhl-plugins-dsh-fhl-image-0.2.2.tgz
+https://github.com/supart/DSH-FHL-Image-Plugin/releases/download/v0.3.0/fhl-plugins-dsh-fhl-image-0.3.0.tgz
 ```
 
 ### 安装
@@ -39,7 +40,7 @@ https://github.com/supart/DSH-FHL-Image-Plugin/releases/download/v0.2.2/fhl-plug
 
 ```text
 请用插件管理工具安装这个 FHL 图像插件包：
-https://github.com/supart/DSH-FHL-Image-Plugin/releases/download/v0.2.2/fhl-plugins-dsh-fhl-image-0.2.2.tgz
+https://github.com/supart/DSH-FHL-Image-Plugin/releases/download/v0.3.0/fhl-plugins-dsh-fhl-image-0.3.0.tgz
 
 安装完成后打开它的启用开关，然后让我完全退出并重新打开 App。
 之后新建会话，确认工具列表里有 fhl_image_configure、fhl_image_generate、fhl_image_edit。
@@ -69,7 +70,7 @@ https://github.com/supart/DSH-FHL-Image-Plugin/releases/download/v0.2.2/fhl-plug
 **命令行版 DSH（进阶）**
 
 ```sh
-dsh plugin --profile fhl-image add /绝对路径/fhl-plugins-dsh-fhl-image-0.2.2.tgz
+dsh plugin --profile fhl-image add /绝对路径/fhl-plugins-dsh-fhl-image-0.3.0.tgz
 dsh --profile fhl-image --dump-config
 dsh --profile fhl-image
 ```
@@ -79,12 +80,47 @@ dsh --profile fhl-image
 ### 已实现的工具
 
 - `fhl_image_configure`：用户明确要求时配置最多十个 Worker。
-- `fhl_image_generate`：生成一至九张图。
-- `fhl_image_edit`：使用一至十张有序参考图进行编辑或组合。
+- `fhl_image_model`：拉取 `/v1/models` 图像模型目录，查看并固定全局图像模型。
+- `fhl_image_generate`：生成一至九张图，可要求透明背景。
+- `fhl_image_edit`：使用一至十张有序参考图进行编辑或组合，可要求透明背景。
+
+### 上游地址与模型选择
+
+上游根地址为 `https://www.007.team`，沿用三个路径：`GET /v1/models`、
+`POST /v1/images/generations`、`POST /v1/images/edits`。
+
+插件只保留**一个全局固定图像模型**，不会在生成时静默切换。首次使用（或升级后尚未
+选择）时必须先选模型，否则生图和编辑会直接拒绝：
+
+```text
+先列出可用图像模型，我要挑一个固定下来。
+```
+
+Agent 会调用 `fhl_image_model`（`action=list`）把目录列出来并附中文定位，你选定后
+它用 `action=set` 写入当前 profile 配置。也可以直接说"切换到 Flare""切回 2.0"。
+
+> 目录里出现某个模型，只代表服务商列出了它，**不代表**它已经通过本站的生成、编辑、
+> 透明或尺寸验证。未专项验证的模型会明确标注"能力以实际请求结果为准"。
+
+模型选择写在 profile 层（`cordis.patch.yml` 的 `fhl-image` 条目），**插件升级不会
+覆盖它**；插件也不会改写你的 API Key 或 Worker 配置。
+
+### 透明 PNG
+
+`fhl_image_generate` / `fhl_image_edit` 支持 `transparent: true`，按模型分流：
+
+| 模型 | 透明实现 |
+| --- | --- |
+| `gpt-image-2.5-flare`、`gpt-image-2.5-sunburst`、`gpt-image-2.6-sunburst` | 原生透明 PNG，插件读回 PNG 校验真实 Alpha 通道 |
+| `gpt-image-2` | 生成纯绿幕源图后本地抠绿，需要本机 Python + Pillow + NumPy；缺依赖会明确报错 |
+| 其他目录模型 | 未验证，拒绝透明请求并提示切换 |
+
+透明请求如果拿到的 PNG 没有 Alpha 通道、没有透明像素或没有可见像素，任务会失败并
+回报具体是哪一项不满足——不会把不透明的图当成透明结果返回。
 
 ### 聊天配置生图 API
 
-新建会话，先确认工具列表中有上面三个工具，然后发送：
+新建会话，先确认工具列表中有上面四个工具，然后发送：
 
 ```text
 我想配置 FHL 生图专用 API。请使用 fhl_image_configure 工具，并先告诉我需要如何提供一个或多个 Worker Key；不要调用生图工具。
@@ -126,7 +162,7 @@ Agent 询问后，把一个或多个 Worker Key 粘贴到聊天框，每个 Key 
 - id: fhl-image
   name: '@fhl-plugins/dsh-fhl-image'
   config:
-    baseURL: https://www.fhl.mom
+    baseURL: https://www.007.team
     timeoutMs: 180000
     workerCooldownMs: 60000
 ```
@@ -185,7 +221,7 @@ chat.
 
 | Plugin | Target DSH | Status |
 | --- | --- | --- |
-| `0.2.2` | Official desktop line `0.2.0-rc.2` | Current |
+| `0.3.0` | Official desktop line `0.2.0-rc.2` | Current |
 | `0.2.1` | Official desktop line `0.2.0-rc.2` | Superseded |
 | `0.1.0` | Legacy `0.1.1-rc.1` line | Unsupported |
 
@@ -195,9 +231,14 @@ the plugin version alone — decide whether installation is accepted.
 
 ## Features
 
-- `fhl_image_generate`: one to nine image variations through the FHL Images API.
+- `fhl_image_generate`: one to nine image variations through the FHL Images API,
+  optionally on a transparent background.
 - `fhl_image_edit`: one to ten ordered reference images, with one to four
-  independent edit variations.
+  independent edit variations, optionally on a transparent background.
+- `fhl_image_model`: list the provider's `/v1/models` image catalog and read or
+  fix the single model this profile generates with. One fixed model is kept in
+  the profile configuration, never switched silently, and never overridden per
+  call; until it is chosen, generation and edit refuse.
 - Up to ten managed image workers addressed through the DSH credential provider
   as `FHL_IMAGE_API_KEY` through `FHL_IMAGE_API_KEY_10`.
 - Retryable worker cooldown, per-worker authentication isolation, cancellation,
@@ -205,19 +246,30 @@ the plugin version alone — decide whether installation is accepted.
 - Durable DSH attachment output so generated images appear in the conversation.
 - `fhl_image_configure`: configure one or more workers from a chat message.
 
+## Transparency
+
+Transparency is model-aware. `gpt-image-2.5-flare`, `gpt-image-2.5-sunburst` and
+`gpt-image-2.6-sunburst` return native transparent PNG; the plugin decodes the
+result and requires a real alpha channel with both transparent and visible
+pixels before accepting it. `gpt-image-2` keeps the v2.0 workflow and shells out
+to the bundled green-screen processor, which needs local Python with Pillow and
+NumPy. Any other catalog model is reported as unverified and refuses transparent
+requests, because a model being listed is not evidence that it can produce
+alpha.
+
 ## Install
 
 Download link:
 
 ```text
-https://github.com/supart/DSH-FHL-Image-Plugin/releases/download/v0.2.2/fhl-plugins-dsh-fhl-image-0.2.2.tgz
+https://github.com/supart/DSH-FHL-Image-Plugin/releases/download/v0.3.0/fhl-plugins-dsh-fhl-image-0.3.0.tgz
 ```
 
 **One-prompt install (recommended).** Send this in your own DSH session:
 
 ```text
 Install this FHL image plugin bundle with the plugin manager tool:
-https://github.com/supart/DSH-FHL-Image-Plugin/releases/download/v0.2.2/fhl-plugins-dsh-fhl-image-0.2.2.tgz
+https://github.com/supart/DSH-FHL-Image-Plugin/releases/download/v0.3.0/fhl-plugins-dsh-fhl-image-0.3.0.tgz
 
 Then switch it on and tell me to fully quit and reopen the application.
 Afterwards, start a new session and confirm the tool list contains
@@ -244,7 +296,7 @@ from an external shell.
 **CLI profiles.**
 
 ```sh
-dsh plugin --profile fhl-image add /absolute/path/fhl-plugins-dsh-fhl-image-0.2.2.tgz
+dsh plugin --profile fhl-image add /absolute/path/fhl-plugins-dsh-fhl-image-0.3.0.tgz
 dsh --profile fhl-image --dump-config
 dsh --profile fhl-image
 ```
@@ -304,8 +356,11 @@ a build authorization.
 
 ## API Defaults
 
-- Base URL: `https://www.fhl.mom`
-- Image model: `gpt-image-2`
+- Base URL: `https://www.007.team`
+- Image model: the profile's fixed model, chosen through `fhl_image_model`
+  (`gpt-image-2` is the compatibility default, not an assumption)
+- Model catalog: `GET /v1/models`, filtered to names containing `image`, `dall`
+  or `imagen`
 - Generation route: `/v1/images/generations`
 - Edit route: `/v1/images/edits`
 - Output: PNG `b64_json`

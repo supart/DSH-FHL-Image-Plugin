@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest'
  * against this value with `includePrerelease: true` and refuses installation and
  * startup on a mismatch, so the ranges are part of the install contract.
  */
-const DSH_RUNTIME_VERSION = '0.2.1-rc.2'
+const DSH_RUNTIME_VERSION = '0.2.2-rc.5'
 
 interface Manifest {
   version?: string
@@ -33,12 +33,25 @@ describe('standalone DSH bundle manifest', () => {
     expect(readFileSync(resolve(root, 'cordis.patch.yml'), 'utf8')).toContain("@fhl-plugins/dsh-fhl-image")
   })
 
-  it('targets the 0.2 desktop line', () => {
+  it('targets the 0.3 desktop line', () => {
     const { packageJson } = manifest()
-    // Pin the line, not the patch: every 0.2.x release must stay installable on
+    // Pin the line, not the patch: every 0.3.x release must stay installable on
     // the desktop 0.2 runtime, while the exact patch number changes per release.
-    expect(packageJson.version).toMatch(/^0\.2\.\d+$/)
+    expect(packageJson.version).toMatch(/^0\.3\.\d+$/)
     expect(satisfies(DSH_RUNTIME_VERSION, packageJson.engines?.dsh ?? '', { includePrerelease: true })).toBe(true)
+  })
+
+  it('points the default upstream at the migrated domain', () => {
+    const { root } = manifest()
+    // 0.3.0 moved the provider root from www.fhl.mom to www.007.team and kept
+    // the three endpoint paths. A stale default would send every request to a
+    // domain that no longer serves the migrated keys.
+    const patch = readFileSync(resolve(root, 'cordis.patch.yml'), 'utf8')
+    expect(patch).toContain('https://www.007.team')
+    expect(patch).not.toContain('fhl.mom')
+    const source = readFileSync(resolve(root, 'src', 'client.ts'), 'utf8')
+    expect(source).toContain("'https://www.007.team'")
+    expect(source).not.toContain('fhl.mom')
   })
 
   it('keeps every dsh peer compatible with the running desktop runtime', () => {
